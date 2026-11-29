@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { Project } from '../types'
+import type { GenerationRun, Project } from '../types'
 import {
     ArrowBigDownDashIcon,
     EyeIcon,
@@ -34,8 +34,45 @@ const Projects = () => {
     const [device, setDevice] = useState<'phone' | 'tablet' | 'desktop'>('desktop')
     const [isMenuOpen, setIsMenuOpen] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
+    const [generationRun, setGenerationRun] = useState<GenerationRun | null>(null)
+    const [isRetryingGeneration, setIsRetryingGeneration] = useState(false)
 
     const previewRef = useRef<ProjectPreviewRef>(null)
+
+    const fetchLatestGeneration = useCallback(async () => {
+        if (!projectId) return null
+        try {
+            const { data } = await api.get(`/api/v2/generation/projects/${projectId}/latest`)
+            if (data.run) {
+                setGenerationRun(data.run)
+                if (data.run.status === 'pending' || data.run.status === 'running') {
+                    setIsGenerating(true)
+                } else if (data.run.status === 'failed') {
+                    setIsGenerating(false)
+                }
+            }
+            return data.run as GenerationRun | null
+        } catch {
+            return null
+        }
+    }, [projectId])
+
+    const handleRetryGeneration = async () => {
+        if (!generationRun) return
+        setIsRetryingGeneration(true)
+        try {
+            const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `retry-${Date.now()}`
+            const { data } = await api.post(`/api/v2/generation/${generationRun.id}/retry`, { idempotencyKey })
+            setGenerationRun(data.run)
+            setIsGenerating(true)
+            toast.success('Retrying website generation...')
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } }; message?: string }
+            toast.error(err?.response?.data?.message || err?.message || 'Retry failed')
+        } finally {
+            setIsRetryingGeneration(false)
+        }
+    }
 
     const fetchProject = async () => {
         try {
@@ -130,6 +167,7 @@ const Projects = () => {
     useEffect(() => {
         if(session?.user){
             fetchProject();
+            fetchLatestGeneration();
         }else if(!isPending && !session?.user){
             navigate('/');
             toast('Please login to view your projects');
@@ -137,11 +175,75 @@ const Projects = () => {
     },[session?.user])
 
     useEffect(() => {
+        if (!generationRun || (generationRun.status !== 'pending' && generationRun.status !== 'running')) {
+            return
+        }
+
+        const baseUrl = (import.meta.env.VITE_BASEURL || 'http://localhost:3000').replace(/\/$/, '')
+        const streamUrl = `${baseUrl}/api/v2/generation/${generationRun.id}/stream?afterSeq=${generationRun.lastSeq ?? 0}`
+        const es = new EventSource(streamUrl, { withCredentials: true })
+
+        const refreshRun = async () => {
+            try {
+                const { data } = await api.get(`/api/v2/generation/${generationRun.id}`)
+                if (data.run) setGenerationRun(data.run)
+            } catch {
+                // Ignore transient polling error
+            }
+        }
+
+        es.addEventListener('run:init', (evt) => {
+            try {
+                const parsed = JSON.parse((evt as MessageEvent).data)
+                if (parsed.run) setGenerationRun(parsed.run)
+            } catch {
+                // Ignore malformed event
+            }
+        })
+
+        es.addEventListener('step:started', () => {
+            void refreshRun()
+        })
+
+        es.addEventListener('step:completed', () => {
+            void refreshRun()
+        })
+
+        es.addEventListener('step:failed', () => {
+            void refreshRun()
+        })
+
+        es.addEventListener('run:completed', async () => {
+            await refreshRun()
+            await fetchProject()
+            setIsGenerating(false)
+            es.close()
+        })
+
+        es.addEventListener('run:failed', async () => {
+            await refreshRun()
+            setIsGenerating(false)
+            es.close()
+        })
+
+        es.onerror = () => {
+            es.close()
+        }
+
+        return () => {
+            es.close()
+        }
+    }, [generationRun?.id, generationRun?.status])
+
+    useEffect(() => {
         if (project && !project.current_code && isGenerating) {
-            const intervalId = setInterval(fetchProject, 3000)
+            const intervalId = setInterval(() => {
+                fetchProject()
+                void fetchLatestGeneration()
+            }, 3000)
             return () => clearInterval(intervalId)
         }
-    }, [project, isGenerating])
+    }, [project, isGenerating, fetchLatestGeneration])
 
     if (loading) {
         return (
@@ -214,6 +316,9 @@ const Projects = () => {
                         project={project}
                         isGenerating={isGenerating}
                         device={device}
+                        generationRun={generationRun}
+                        onRetryGeneration={handleRetryGeneration}
+                        isRetryingGeneration={isRetryingGeneration}
                     />
                 </div>
             </div>

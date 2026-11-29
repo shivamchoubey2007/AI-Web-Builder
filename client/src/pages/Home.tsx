@@ -22,7 +22,11 @@ const Home = () => {
         return toast.error('Please enter a message');
       }
       setLoading(true);
-      const {data} = await api.post('/api/user/project', {initial_prompt: input});
+      const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`;
+      const {data} = await api.post('/api/v2/generation/projects', {
+        initial_prompt: input,
+        idempotencyKey,
+      });
       setLoading(false);
       navigate(`/projects/${data.projectId}`);
     }catch(error :any){

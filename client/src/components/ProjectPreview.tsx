@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import type { Project } from '../types';
+import type { GenerationRun, Project } from '../types';
 import { iframeScript } from '../assets/assets';
 import EditorPanel from './EditorPanel';
 import LoaderSteps from './LoaderSteps';
@@ -13,9 +13,12 @@ interface ProjectPreviewProps {
     isGenerating: boolean;
     device?: 'phone' | 'tablet' | 'desktop';
     showEditorPanel?: boolean;
+    generationRun?: GenerationRun | null;
+    onRetryGeneration?: () => void;
+    isRetryingGeneration?: boolean;
 }
 
-const ProjectPreview = forwardRef<ProjectPreviewRef, ProjectPreviewProps>(({ project, isGenerating, device = 'desktop', showEditorPanel = true }, ref) => {
+const ProjectPreview = forwardRef<ProjectPreviewRef, ProjectPreviewProps>(({ project, isGenerating, device = 'desktop', showEditorPanel = true, generationRun = null, onRetryGeneration, isRetryingGeneration = false }, ref) => {
 
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const [selectedElement, setSelectedElement] = useState<any>(null);
@@ -105,8 +108,12 @@ const ProjectPreview = forwardRef<ProjectPreviewRef, ProjectPreviewProps>(({ pro
                         />
                     )}
                 </>
-            ) : isGenerating ? (
-                <LoaderSteps />
+            ) : isGenerating || generationRun?.status === 'failed' ? (
+                <LoaderSteps
+                    run={generationRun}
+                    onRetry={onRetryGeneration}
+                    isRetrying={isRetryingGeneration}
+                />
             ) : (
                 <div className='w-full h-full flex items-center justify-center bg-gray-950 text-gray-300'>
                     <div className='text-center p-6 max-w-md flex flex-col items-center gap-3'>

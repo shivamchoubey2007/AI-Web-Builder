@@ -25,10 +25,11 @@ model User {
   emailVerified Boolean   @default(false)
   
   // Relations
-  projects WebsiteProject[]
-  sessions      Session[]
-  accounts      Account[]
-  transactions Transaction[]
+  projects       WebsiteProject[]
+  sessions       Session[]
+  accounts       Account[]
+  transactions   Transaction[]
+  generationRuns GenerationRun[]
 
   @@map("user")
 }
@@ -43,9 +44,10 @@ model WebsiteProject {
   isPublished           Boolean @default(false)
 
   // Relations
-  conversation Conversation[]
-  versions     Version[]
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation   Conversation[]
+  versions       Version[]
+  generationRuns GenerationRun[]
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -138,5 +140,83 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+enum GenerationStatus {
+  pending
+  running
+  completed
+  failed
+}
+
+enum GenerationStep {
+  requirement_analysis
+  architecture_plan
+  component_generation
+  validation
+  error_correction
+  final_output
+}
+
+enum FailureReason {
+  provider_error
+  invalid_output
+  validation_failed
+  max_retries_exceeded
+  server_interrupted
+  internal_error
+}
+
+model GenerationRun {
+  id              String           @id @default(uuid())
+  projectId       String
+  userId          String
+  parentRunId     String?
+  idempotencyKey  String?
+  prompt          String
+  status          GenerationStatus @default(pending)
+  currentStep     GenerationStep   @default(requirement_analysis)
+  stepsJson       Json             @default("[]")
+  analysisJson    Json?
+  planJson        Json?
+  validationJson  Json?
+  correctionLogs  Json             @default("[]")
+  retryCount      Int              @default(0)
+  lastSeq         Int              @default(0)
+  creditsCharged  Int              @default(0)
+  creditsRefunded Int              @default(0)
+  failureReason   FailureReason?
+  errorMessage    String?
+  versionId       String?
+  heartbeatAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  project   WebsiteProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentRun GenerationRun?    @relation("GenerationRetryLineage", fields: [parentRunId], references: [id], onDelete: SetNull)
+  childRuns GenerationRun[]   @relation("GenerationRetryLineage")
+  events    GenerationEvent[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([projectId, createdAt])
+  @@index([userId, status])
+  @@index([status, heartbeatAt])
+}
+
+model GenerationEvent {
+  id          String   @id @default(uuid())
+  runId       String
+  seq         Int
+  event       String
+  payloadJson Json
+  createdAt   DateTime @default(now())
+
+  run GenerationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, seq])
+  @@index([runId, seq])
 }
  

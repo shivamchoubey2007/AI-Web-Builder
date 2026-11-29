@@ -6,6 +6,8 @@ import { auth } from './lib/auth';
 import userRouter from './routes/userRoutes';
 import projectRouter from './routes/projectRoutes';
 import webhookRouter from './routes/webhookRoutes';
+import generationRouter from './routes/generationRoutes';
+import { recoverStaleRuns } from './services/generationService';
 const app=express();
 
 const port = Number(process.env.PORT) || 3000;
@@ -30,8 +32,12 @@ app.get('/',(req:Request,res:Response)=>{
 app.use('/api/user', userRouter);
 app.use('/api/project', projectRouter);
 app.use('/api/projects', projectRouter);
+app.use('/api/v2/generation', generationRouter);
 
 if (process.env.NODE_ENV !== 'test') {
+  recoverStaleRuns().catch((err) => {
+    console.error('[startup] Failed to recover stale generation runs:', err);
+  });
   app.listen(port, () => {
     console.log(`Server is runninig at http://localhost:${port}`);
   });

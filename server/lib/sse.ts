@@ -1,7 +1,7 @@
 import { Response } from 'express';
 
 export interface SseStream {
-    send: (event: string, data: unknown) => void;
+    send: (event: string, data: unknown, id?: string | number) => void;
     close: () => void;
     isClosed: () => boolean;
 }
@@ -23,9 +23,13 @@ export function createSseStream(res: Response): SseStream {
     });
 
     return {
-        send(event: string, data: unknown) {
+        send(event: string, data: unknown, id?: string | number) {
             if (closed || res.writableEnded) return;
             const safeEvent = event.replace(/[\r\n]/g, '');
+            if (id !== undefined) {
+                const safeId = String(id).replace(/[\r\n]/g, '');
+                res.write(`id: ${safeId}\n`);
+            }
             res.write(`event: ${safeEvent}\n`);
             res.write(`data: ${JSON.stringify(data)}\n\n`);
         },
