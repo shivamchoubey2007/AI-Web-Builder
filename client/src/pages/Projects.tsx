@@ -6,16 +6,15 @@ import {
     EyeIcon,
     EyeOffIcon,
     FullscreenIcon,
-    LaptopIcon,
     Loader2Icon,
     MessageSquareIcon,
     SaveIcon,
-    SmartphoneIcon,
-    TabletIcon,
     XIcon,
 } from 'lucide-react'
 import Sidebar from '../components/Sidebar'
 import ProjectPreview, { type ProjectPreviewRef } from '../components/ProjectPreview'
+import PreviewToolbar from '../components/PreviewToolbar'
+import type { PreviewViewportState } from '@/lib/viewport'
 import api from '@/configs/axios'
 import { authClient } from '@/lib/auth-client'
 import { toast } from 'sonner'
@@ -31,7 +30,13 @@ const Projects = () => {
     const [project, setProject] = useState<Project | null>(localProject ?? null)
     const [loading, setLoading] = useState(!localProject)
     const [isGenerating, setIsGenerating] = useState(localProject ? !localProject.current_code : true)
-    const [device, setDevice] = useState<'phone' | 'tablet' | 'desktop'>('desktop')
+    const [viewport, setViewport] = useState<PreviewViewportState>({
+        preset: 'desktop',
+        customWidth: 1024,
+        zoom: 1,
+        fitToScreen: false,
+    })
+    const [effectiveScale, setEffectiveScale] = useState(1)
     const [isMenuOpen, setIsMenuOpen] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [generationRun, setGenerationRun] = useState<GenerationRun | null>(null)
@@ -103,7 +108,7 @@ const Projects = () => {
 
     const saveProject = async () => {
         if (!previewRef.current) return
-        const code = previewRef.current.getCode()
+        const code = await previewRef.current.getCode()
         if (!code) return
         setIsSaving(true)
         try {
@@ -118,8 +123,8 @@ const Projects = () => {
     }
 
     // download code (index.html)
-    const downloadCode = () => {
-        const code = previewRef.current?.getCode() || project?.current_code
+    const downloadCode = async () => {
+        const code = (await previewRef.current?.getCode()) || project?.current_code
         if (!code) {
             if (isGenerating) {
                 return
@@ -278,10 +283,12 @@ const Projects = () => {
                 </div>
 
                 {/* middle */}
-                <div className='hidden sm:flex gap-2 bg-gray-950 p-1.5 rounded-md'>
-                    <SmartphoneIcon onClick={() => setDevice('phone')} className={`size-6 p-1 rounded cursor-pointer ${device === 'phone' ? 'bg-gray-700' : ''}`} />
-                    <TabletIcon onClick={() => setDevice('tablet')} className={`size-6 p-1 rounded cursor-pointer ${device === 'tablet' ? 'bg-gray-700' : ''}`} />
-                    <LaptopIcon onClick={() => setDevice('desktop')} className={`size-6 p-1 rounded cursor-pointer ${device === 'desktop' ? 'bg-gray-700' : ''}`} />
+                <div className='hidden sm:flex'>
+                    <PreviewToolbar
+                        viewport={viewport}
+                        onChange={setViewport}
+                        effectiveScale={effectiveScale}
+                    />
                 </div>
 
                 {/* right */}
@@ -315,7 +322,8 @@ const Projects = () => {
                         ref={previewRef}
                         project={project}
                         isGenerating={isGenerating}
-                        device={device}
+                        viewport={viewport}
+                        onScaleChange={setEffectiveScale}
                         generationRun={generationRun}
                         onRetryGeneration={handleRetryGeneration}
                         isRetryingGeneration={isRetryingGeneration}
