@@ -5,6 +5,7 @@ import api from '@/configs/axios';
 import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
 import { Loader2Icon } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errorUtils';
 
 interface Plan {
   id: string;
@@ -29,10 +30,10 @@ const Pricing = () => {
             setLoadingPlan(planId)
             const { data } = await api.post('/api/user/purchase-credits', { planId })
             if (data.payment_link) {
-                window.location.href = data.payment_link
+                window.location.assign(data.payment_link)
             }
-        } catch (error: any) {
-            toast.error(error.response?.data?.message || error.message)
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error))
         } finally {
             setLoadingPlan(null)
         }

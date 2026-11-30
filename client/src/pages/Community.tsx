@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
 import api from '@/configs/axios';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/errorUtils';
 
 
 const Community = () => {
@@ -12,19 +13,23 @@ const Community = () => {
     const [projects, setProjects] = useState<Project[]>([]);
     const navigate = useNavigate();
 
-    const fetchProjects = async () => {
-      try{
-        const {data} = await api.get('/api/project/published');
-        setProjects(data.projects);
-        setLoading(false);
-      }catch (error: any){
-        console.error(error);
-        toast.error(error.response?.data?.message || error.message);
-      }
-    }
-
     useEffect(() => {
-      fetchProjects();
+      let active = true;
+      const fetchProjects = async () => {
+        try{
+          const {data} = await api.get('/api/project/published');
+          if (active) {
+            setProjects(data.projects);
+            setLoading(false);
+          }
+        }catch (error: unknown){
+          console.error(error);
+          toast.error(getErrorMessage(error));
+          if (active) setLoading(false);
+        }
+      };
+      void fetchProjects();
+      return () => { active = false; };
     }, [])
   return (
     <>
@@ -45,14 +50,14 @@ const Community = () => {
               key={project.id} 
               to={`/view/${project.id}`}
               target="_blank"
-              className=' w-72 max-sm:mx=auto cursor-pointer bg-gray-900/60 boarderborder-gray-700 rounded-lg overflow-hidden group  hover:border-indigo-800/80 transition-all duration-300'>
+              className='w-72 max-sm:mx-auto cursor-pointer bg-gray-900/60 border border-gray-700 rounded-lg overflow-hidden group hover:border-indigo-800/80 transition-all duration-300'>
                 {/* Desktop-like Mini Preview */}
                 <div className='relative w-full h-40 bg-gray-900 overflow-hidden border-b border-gray-800'>
                   {project.current_code ? (
                     <iframe 
                     srcDoc={project.current_code}
                     className='absolute top-0 left-0 w-[1200px] h-[800px] origin-top-left pointer-events-none' 
-                    sandbox='allow-scripts allow-same-origin'
+                    sandbox='allow-scripts'
                     style={{ transform: 'scale(0.25)'}}/>
                   )
                    : (

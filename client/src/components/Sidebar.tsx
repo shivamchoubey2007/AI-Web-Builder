@@ -5,6 +5,7 @@ import { BotIcon, EyeIcon, Loader2, Send, UserIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import api from "@/configs/axios";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/errorUtils";
 
 interface SidebarProps {
   isMenuOpen: boolean;
@@ -28,8 +29,8 @@ const Sidebar = ({
     try{
       const { data } = await api.get(`/api/user/project/${project.id}`);
       setProject(data.project);
-    }catch (error: any) {
-      toast.error(error.response?.data?.message || error.message);
+    }catch (error: unknown) {
+      toast.error(getErrorMessage(error));
       console.error(error);
     }
   }
@@ -45,20 +46,20 @@ const Sidebar = ({
       toast.success(data.message);
       setProject(data2.project);
       setIsGenerating(false);
-    }catch (error: any) {
+    }catch (error: unknown) {
       setIsGenerating(false);
-      toast.error(error.response?.data?.message || error.message);
+      toast.error(getErrorMessage(error));
       console.error(error);
     }
   };
 
   const handleRevisions = async (e: FormEvent) => {
     e.preventDefault();
-    let interval: any;
+    let interval: ReturnType<typeof setInterval> | undefined;
     try {
       setIsGenerating(true);
       interval = setInterval(()=>{
-        fetchProject();
+        void fetchProject();
       }, 3000)
       const {data} = await api.post(`/api/project/revision/${project.id}`, 
       {message: input})
@@ -67,11 +68,11 @@ const Sidebar = ({
       setInput('')
       clearInterval(interval);
       setIsGenerating(false);
-    }catch (error: any) {
+    }catch (error: unknown) {
       setIsGenerating(false);
-      toast.error(error.response?.data?.message || error.message);
+      toast.error(getErrorMessage(error));
       console.error(error);
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     }
   };
 

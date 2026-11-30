@@ -6,6 +6,7 @@ import { Loader2Icon } from "lucide-react";
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/errorUtils";
 
 const Preview = () => {
   const {data: session, isPending} = authClient.useSession();
@@ -13,28 +14,34 @@ const Preview = () => {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const fetchCode = async () => {
-    try{
-      const {data} = await api.get(`/api/project/preview/${projectId}`);
-      setCode(data.project.current_code);
-      if(_versionId){
-        data.project.versions.forEach((version: Version)=>{
-          if(version.id === _versionId){
-            setCode(version.code);
-          }
-        })
-      }
-     setLoading(false);
-    }catch(error: any){
-      toast.error(error.response?.data?.message || error.message);
-      console.error(error);
-    }
-  }
   useEffect(() => {
-    if(!isPending && !session?.user){
-      fetchCode()
+    if (isPending) return;
+    if (!session?.user) {
+      return;
     }
-  },[session?.user])
+    let active = true;
+    const fetchCode = async () => {
+      try{
+        const {data} = await api.get(`/api/project/preview/${projectId}`);
+        if (!active) return;
+        setCode(data.project.current_code);
+        if(_versionId){
+          data.project.versions.forEach((version: Version)=>{
+            if(version.id === _versionId){
+              setCode(version.code);
+            }
+          })
+        }
+        setLoading(false);
+      }catch(error: unknown){
+        toast.error(getErrorMessage(error));
+        console.error(error);
+        if (active) setLoading(false);
+      }
+    };
+    void fetchCode();
+    return () => { active = false; };
+  },[session?.user, isPending, projectId, _versionId])
   
   if(loading){
     return (

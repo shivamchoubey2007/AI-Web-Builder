@@ -6,6 +6,7 @@ import Footer from '../components/Footer';
 import api from '@/configs/axios';
 import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
+import { getErrorMessage } from '@/lib/errorUtils';
 
 
 
@@ -20,9 +21,10 @@ const MyProjects = () => {
         const {data} = await api.get('/api/user/projects');
         setProjects(data.projects);
         setLoading(false);
-      }catch (error: any){
+      }catch (error: unknown){
         console.error(error);
-        toast.error(error.response?.data?.message || error.message);
+        toast.error(getErrorMessage(error));
+        setLoading(false);
       }
     }
     const deleteProject = async (_projectId: string) => {
@@ -31,20 +33,30 @@ const MyProjects = () => {
         if(!confirm) return;
         const {data} = await api.delete(`/api/project/${_projectId}`);
         toast.success(data.message);
-        fetchProjects();
-      }catch (error: any){
+        void fetchProjects();
+      }catch (error: unknown){
         console.error(error);
-        toast.error(error.response?.data?.message || error.message);
+        toast.error(getErrorMessage(error));
       }
     }
     useEffect(() => {
         if(session?.user && !isPending){
-        fetchProjects();
+            void (async () => {
+              try {
+                const {data} = await api.get('/api/user/projects');
+                setProjects(data.projects);
+              } catch (error: unknown) {
+                console.error(error);
+                toast.error(getErrorMessage(error));
+              } finally {
+                setLoading(false);
+              }
+            })();
         }else if(!isPending && !session?.user){
             navigate('/');
             toast('Please login to view your projects');
         }
-    },[session?.user])
+    },[session?.user, isPending, navigate])
   return (
     <>
       <div className='px-4 md:px-16 lg:px-24 xl:px-32'>
@@ -62,14 +74,14 @@ const MyProjects = () => {
           </div>   
           <div className= 'flex flex-wrap gap-3.5'>
             {projects.map((project) => (
-              <div onClick={() => navigate(`/projects/${project.id}`)} key={project.id} className='relative group w-72 max-sm:mx=auto cursor-pointer bg-gray-900/60 boarderborder-gray-700 rounded-lg overflow-hidden shadow-md group hover:shadow-indigo-700/30 houver:border-indigo-800/80 transition-all duration-300'>
+              <div onClick={() => navigate(`/projects/${project.id}`)} key={project.id} className='relative group w-72 max-sm:mx-auto cursor-pointer bg-gray-900/60 border border-gray-700 rounded-lg overflow-hidden shadow-md hover:shadow-indigo-700/30 hover:border-indigo-800/80 transition-all duration-300'>
                 {/* Desktop-like Mini Preview */}
                 <div className='relative w-full h-40 bg-gray-900 overflow-hidden border-b border-gray-800'>
                   {project.current_code ? (
                     <iframe 
                     srcDoc={project.current_code}
                     className='absolute top-0 left-0 w-[1200px] h-[800px] origin-top-left pointer-events-none' 
-                    sandbox='allow-scripts allow-same-origin'
+                    sandbox='allow-scripts'
                     style={{ transform: 'scale(0.25)'}}/>
                   )
                    : (

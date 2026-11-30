@@ -18,6 +18,7 @@ import type { PreviewViewportState } from '@/lib/viewport'
 import api from '@/configs/axios'
 import { authClient } from '@/lib/auth-client'
 import { toast } from 'sonner'
+import { getErrorMessage } from '@/lib/errorUtils'
 import { dummyProjects } from '../assets/assets'
 
 const Projects = () => {
@@ -79,7 +80,7 @@ const Projects = () => {
         }
     }
 
-    const fetchProject = async () => {
+    const fetchProject = useCallback(async () => {
         try {
             const { data } = await api.get(`/api/user/project/${projectId}`)
             setProject(data.project)
@@ -99,11 +100,11 @@ const Projects = () => {
                     setIsGenerating(true)
                 }
             }
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || error.message)
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error))
             console.log(error)
         }
-    }
+    }, [projectId])
         
 
     const saveProject = async () => {
@@ -114,8 +115,8 @@ const Projects = () => {
         try {
             const { data } = await api.put(`/api/project/save/${projectId}`, { code })
             toast.success(data.message)
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || error.message)
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error))
             console.log(error)
         } finally {
             setIsSaving(false)
@@ -144,8 +145,8 @@ const Projects = () => {
             const { data } = await api.get(`/api/user/publish-toggle/${projectId}`)
             toast.success(data.message)
             setProject((prev) => prev ? ({ ...prev, isPublished: !prev.isPublished }) : null)
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || error.message)
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error))
             console.log(error)
         }
     }
@@ -169,28 +170,39 @@ const Projects = () => {
     //     }
     // }, [fetchProject, project])
 
+    const lastSeqRef = useRef(0)
+    useEffect(() => {
+        if (typeof generationRun?.lastSeq === 'number') {
+            lastSeqRef.current = generationRun.lastSeq
+        }
+    }, [generationRun?.lastSeq])
+
     useEffect(() => {
         if(session?.user){
-            fetchProject();
-            fetchLatestGeneration();
+            void (async () => {
+                await Promise.all([fetchProject(), fetchLatestGeneration()])
+            })()
         }else if(!isPending && !session?.user){
             navigate('/');
             toast('Please login to view your projects');
         }
-    },[session?.user])
+    },[session?.user, isPending, navigate, fetchProject, fetchLatestGeneration])
+
+    const activeRunId = generationRun?.id
+    const activeRunStatus = generationRun?.status
 
     useEffect(() => {
-        if (!generationRun || (generationRun.status !== 'pending' && generationRun.status !== 'running')) {
+        if (!activeRunId || (activeRunStatus !== 'pending' && activeRunStatus !== 'running')) {
             return
         }
 
         const baseUrl = (import.meta.env.VITE_BASEURL || 'http://localhost:3000').replace(/\/$/, '')
-        const streamUrl = `${baseUrl}/api/v2/generation/${generationRun.id}/stream?afterSeq=${generationRun.lastSeq ?? 0}`
+        const streamUrl = `${baseUrl}/api/v2/generation/${activeRunId}/stream?afterSeq=${lastSeqRef.current}`
         const es = new EventSource(streamUrl, { withCredentials: true })
 
         const refreshRun = async () => {
             try {
-                const { data } = await api.get(`/api/v2/generation/${generationRun.id}`)
+                const { data } = await api.get(`/api/v2/generation/${activeRunId}`)
                 if (data.run) setGenerationRun(data.run)
             } catch {
                 // Ignore transient polling error
@@ -238,17 +250,17 @@ const Projects = () => {
         return () => {
             es.close()
         }
-    }, [generationRun?.id, generationRun?.status])
+    }, [activeRunId, activeRunStatus, fetchProject])
 
     useEffect(() => {
         if (project && !project.current_code && isGenerating) {
             const intervalId = setInterval(() => {
-                fetchProject()
+                void fetchProject()
                 void fetchLatestGeneration()
             }, 3000)
             return () => clearInterval(intervalId)
         }
-    }, [project, isGenerating, fetchLatestGeneration])
+    }, [project, isGenerating, fetchProject, fetchLatestGeneration])
 
     if (loading) {
         return (

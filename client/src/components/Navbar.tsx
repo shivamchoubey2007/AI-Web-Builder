@@ -5,6 +5,7 @@ import { authClient } from '@/lib/auth-client';
 import {UserButton} from "@daveyplate/better-auth-ui"
 import api from '@/configs/axios';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/errorUtils';
 
 const Navbar = () => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -13,20 +14,20 @@ const Navbar = () => {
 
   const {data:session}=authClient.useSession()
 
-  const getCredits = async ()=>{
-    try {
-      const {data} = await api.get('/api/user/credits');
-      setCredits(data.credits);
-    }catch (error: any){
-      toast.error(error.response?.data?.message || error.message);
-      console.error(error);
-    }
-  }
-
   useEffect(()=>{
-    if(session?.user){
-      getCredits()
-    }
+    if(!session?.user) return;
+    let active = true;
+    const loadCredits = async () => {
+      try {
+        const {data} = await api.get('/api/user/credits');
+        if (active) setCredits(data.credits);
+      } catch (error: unknown) {
+        toast.error(getErrorMessage(error));
+        console.error(error);
+      }
+    };
+    void loadCredits();
+    return () => { active = false; };
   },[session?.user]);
 
 

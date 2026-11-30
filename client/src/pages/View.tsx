@@ -5,24 +5,30 @@ import { useParams } from "react-router-dom"
 import type { Project } from "../types"
 import { toast } from "sonner"
 import api from "@/configs/axios"
+import { getErrorMessage } from "@/lib/errorUtils"
 
 const View = () => {
   const {projectId} = useParams();
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(true)
-  const fetchCode = async () => {
-    try{
-      const {data} = await api.get(`/api/project/published/${projectId}`);
-      setCode(data.code);
-      setLoading(false); 
-    }catch(error: any){
-      toast.error(error.response?.data?.message || error.message);
-      console.error(error);
-    }
-  }
   useEffect(() => {
-    fetchCode()
-  },[])
+    let active = true;
+    const fetchCode = async () => {
+      try{
+        const {data} = await api.get(`/api/project/published/${projectId}`);
+        if (active) {
+          setCode(data.code);
+          setLoading(false);
+        }
+      }catch(error: unknown){
+        toast.error(getErrorMessage(error));
+        console.error(error);
+        if (active) setLoading(false);
+      }
+    };
+    void fetchCode();
+    return () => { active = false; };
+  },[projectId])
   if(loading){
     return (
       <div className="flex items-center justify-center h-screen">

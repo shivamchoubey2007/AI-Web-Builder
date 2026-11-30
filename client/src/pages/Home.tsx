@@ -4,6 +4,7 @@ import { authClient } from '@/lib/auth-client';
 import { toast } from 'sonner';
 import api from '@/configs/axios';
 import { useNavigate } from 'react-router-dom';
+import { getErrorMessage } from '@/lib/errorUtils';
 
 const Home = () => {
 
@@ -29,9 +30,9 @@ const Home = () => {
       });
       setLoading(false);
       navigate(`/projects/${data.projectId}`);
-    }catch(error :any){
+    }catch(error: unknown){
       setLoading(false);
-      toast.error(error.response?.data?.message || error.message);
+      toast.error(getErrorMessage(error));
       console.error(error);
     }
   }

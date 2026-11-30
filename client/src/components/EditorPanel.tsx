@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 interface EditorPanelProps {
     selectedElement: {
@@ -14,17 +14,19 @@ interface EditorPanelProps {
             fontSize: string;
         };
     } | null;
-    onUpdate: (updates: any) => void;
+    onUpdate: (updates: Record<string, unknown>) => void;
     onClose: () => void;
 }
 
 const EditorPanel = ({ selectedElement, onUpdate, onClose }: EditorPanelProps) => {
 
+    const [prevSelected, setPrevSelected] = useState(selectedElement);
     const [values, setValues] = useState(selectedElement);
 
-    useEffect(() => {
+    if (selectedElement !== prevSelected) {
+        setPrevSelected(selectedElement);
         setValues(selectedElement);
-    }, [selectedElement])
+    }
 
     if (!selectedElement || !values) return null;
 
